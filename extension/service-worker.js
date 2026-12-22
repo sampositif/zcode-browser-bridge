@@ -30,6 +30,10 @@ const WINDOW_HEIGHT = 900;
 const INSTANCE_ID_KEY = "zcodeBridgeInstanceId";
 const WINDOW_KEY_PREFIX = "zcodeWindow:";
 const GROUP_KEY_PREFIX = "zcodeGroup:";
+// Local patch (not from ZCode): "current-window" opens the tabs ZCode creates in the user's last focused
+// window, inside the "ZCode" group, like Claude in Chrome does. "zcode-window" restores the stock behaviour,
+// which puts the group in a dedicated window.
+const TAB_PLACEMENT = "current-window";
 
 const ERROR_CODES = {
   tabNotFound: "tab_not_found",
@@ -309,8 +313,16 @@ async function addToZCodeGroup(port, tab) {
   await chrome.tabGroups.update(groupId, { title: GROUP_TITLE, color: GROUP_COLOR });
 }
 
+/** Local patch: the user's last focused normal window, so a new tab lands where the user already is. */
+async function currentWindowId() {
+  const current = await chrome.windows.getLastFocused({ windowTypes: ["normal"] }).catch(() => undefined);
+  return typeof current?.id === "number" ? current.id : undefined;
+}
+
 async function createTab(port) {
-  const windowId = await existingZCodeWindow(port);
+  // Local patch: TAB_PLACEMENT chooses between the user's current window and the dedicated ZCode window.
+  const windowId =
+    TAB_PLACEMENT === "current-window" ? await currentWindowId() : await existingZCodeWindow(port);
   let tab;
   if (windowId === undefined) {
     // focused:false: do not take focus from the user's current window; Desktop calls tabs.reveal when the user needs to see it.
